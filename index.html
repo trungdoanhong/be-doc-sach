@@ -165,10 +165,11 @@ svg{width:1.3em;height:1.3em;fill:currentColor;flex:none}
 .book{text-align:start;padding:0;display:flex;flex-direction:column;border-radius:8px 20px 20px 8px;background:var(--card);overflow:hidden;box-shadow:0 7px 0 var(--shelf);transition:transform .15s}
 .book:hover{transform:translateY(-4px)}
 .book:active{transform:translateY(3px)}
-.book img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block}
-.book span{display:block;padding:10px 14px 14px;line-height:1.25;flex:1}
+.cov{display:block;aspect-ratio:4/3;overflow:hidden}
+.cov img{width:100%;aspect-ratio:4/15;display:block;transform:translateY(calc(var(--k)*-20%))}
+.book>span{display:block;padding:10px 14px 14px;line-height:1.25;flex:1}
 .book b{display:block;font-size:19px;font-weight:700}
-.book i{display:block;font:15px/1.35 Andika,sans-serif;color:var(--soft);margin-top:3px}
+.book span i{display:block;font:15px/1.35 Andika,sans-serif;color:var(--soft);margin-top:3px}
 .book em{display:flex;gap:6px;align-items:center;font:14px Andika,sans-serif;margin-top:8px}
 .book em u{text-decoration:none;font-weight:700;background:var(--mark);border-radius:6px;padding:1px 8px}
 .book em svg{color:var(--hot)}
@@ -232,7 +233,7 @@ svg{width:1.3em;height:1.3em;fill:currentColor;flex:none}
   .pg.q .tx{gap:14px;padding-block:12px}
 }
 @media(max-width:560px){
-  .books{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 14px}.book b{font-size:17px}.book span{padding:8px 10px 12px}
+  .books{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 14px}.book b{font-size:17px}.book>span{padding:8px 10px 12px}
   .bar h2{display:none}.bar{justify-content:space-between}
   .ctl{gap:4px;grid-template-columns:auto 1fr auto;padding-inline:8px}.mid{gap:6px;justify-content:center}.ask svg{width:36px;height:36px}.pg.q .tx p{font-size:19px;line-height:1.45}.pg.q .tx p[lang=en]{font-size:16px}.m-en .pg.q .tx p[lang=en]{font-size:19px}.pg.q>img{max-height:31vh}.opt{flex-direction:column;gap:4px}.tog{padding:0 12px;font-size:14px;min-height:44px;white-space:nowrap}
   .mid .ic{width:48px;height:48px}#play{width:66px;height:66px}#num{font-size:14px;white-space:nowrap}
@@ -304,15 +305,14 @@ const say=t=>{$('msg').textContent=t||'';$('msg').hidden=!t};
 
 /* ---------- tủ sách ---------- */
 function home(){
-  stop();book=null;au.removeAttribute('src');au.load();
-  if(blob){URL.revokeObjectURL(blob);blob=null}
+  seq++;stop();drop();book=null;
   $('read').hidden=true;$('home').hidden=false;document.title='Bé đọc sách';
   const half=BOOKS.find(b=>S.at[b.id]>0), pick=half||BOOKS.find(b=>!S.done[b.id])||BOOKS[0];
   $('heroimg').src=`img/${pick.id}-0.webp`;$('heroimg').alt=pick.vi;
   $('herotxt').textContent=half?`Con đang đọc dở “${pick.vi}”.`:pick.vi;
   $('herobtn').innerHTML=PLAY+(half?'Đọc tiếp':'Mở sách');$('herobtn').onclick=()=>go(pick.id);
-  for(const k of['story','science'])$(k).innerHTML=BOOKS.filter(b=>b.kind===k).map(b=>
-    `<button class="book" data-id="${b.id}"><img src="img/${b.id}-0.webp" alt="" loading="lazy"><span><b>${b.vi}</b><i lang="en">${b.en}</i><em>${S.done[b.id]?STAR+'Đã đọc':(FIRST.has(b.id)?'':'<u>Mới</u>')+b.n+' trang'}</em></span></button>`).join('');
+  for(const k of['story','science'])$(k).innerHTML=BOOKS.filter(b=>b.kind===k).map((b,i)=>
+    `<button class="book" data-id="${b.id}"><i class="cov" aria-hidden="true"><img src="covers/${k}-${i/5|0}.webp" style="--k:${i%5}" alt="" loading="lazy" decoding="async"></i><span><b>${b.vi}</b><i lang="en">${b.en}</i><em>${S.done[b.id]?STAR+'Đã đọc':(FIRST.has(b.id)?'':'<u>Mới</u>')+b.n+' trang'}</em></span></button>`).join('');
 }
 const FIRST=new Set('muop tam ca om banh dem hiepsi tat soi cu nac rua cua gau odo mit trang vit bung rang tim mua vong dau buom ong long ngay bong noi'.split(' '));
 const go=id=>{if(location.hash.slice(1)===id)route();else location.hash=id};
@@ -327,21 +327,49 @@ const firstQ=()=>{const i=book.pages.findIndex(p=>p.q);return i<0?last():i};
 const langs=()=>S.mode==='both'?['vi','en']:[S.mode];
 const last=()=>book.pages.length-1;
 let lib;
+const books=()=>lib??=fetch('books/all.json').then(r=>{if(!r.ok)throw 0;return r.json()}).catch(e=>{lib=null;throw e});
 async function open(b){
-  const my=++seq;stop();ready=false;
+  const my=++seq;stop();drop();ready=false;book=null;
   $('home').hidden=true;$('read').hidden=false;$('name').textContent=b.vi;document.title=b.vi;
   $('pages').innerHTML='';$('num').textContent='';busy(true);say('Đang mở sách…');
   try{
-    if(!lib){const r=await fetch('books/all.json');if(!r.ok)throw 0;lib=await r.json()}
-    const d=lib[b.id];if(my!==seq)return;
+    const get=fetch(`audio/${b.id}.mp3`);get.catch(()=>{});
+    const d=(await books())[b.id];if(my!==seq)return;
     book=d;page=Math.min(S.at[b.id]||0,firstQ());draw();modes();
-    $('pages').scrollLeft=page*$('pages').clientWidth;turned();
-    const a=await fetch(`audio/${b.id}.mp3`);if(!a.ok)throw 0;
-    const bl=await a.blob();if(my!==seq)return;
-    if(blob)URL.revokeObjectURL(blob);
-    blob=URL.createObjectURL(new Blob([bl],{type:'audio/mpeg'}));au.src=blob;au.load();
-    ready=true;busy(false);say('');
-  }catch{if(my===seq)say(book?'Chưa tải được giọng đọc. Kiểm tra mạng rồi mở lại sách nhé.':'Chưa mở được sách. Kiểm tra mạng rồi thử lại nhé.')}
+    $('pages').scrollLeft=page*$('pages').clientWidth;turned();say('');
+    const a=await get;if(!a.ok)throw 0;
+    snd=new Uint8Array(d.bytes);got=0;
+    const add=v=>{if(got+v.length>snd.length)throw 0;snd.set(v,got);got+=v.length;arrived()};
+    if(a.body?.getReader){
+      const rd=a.body.getReader();
+      for(;;){const {done,value}=await rd.read();if(my!==seq){rd.cancel().catch(()=>{});return}if(done)break;add(value)}
+    }else{const v=new Uint8Array(await a.arrayBuffer());if(my!==seq)return;add(v)}
+    if(got<snd.length)throw 0;
+  }catch{if(my===seq){if(due){due=null;stop()}say(book?'Chưa tải được giọng đọc. Kiểm tra mạng rồi mở lại sách nhé.':'Chưa mở được sách. Kiểm tra mạng rồi thử lại nhé.')}}
+}
+/* The recording is an MP3 of equal, independent frames (48 kbit/s, 24 kHz: 144 bytes = 0.024 s),
+   so any stretch of it can be cut out and played while the rest is still on its way. */
+const FB=144,FS=.024; // base: this encoder starts 21 ms later than the one the times were taken from
+let snd=null,got=0,base=0,end=0,due=null;
+const pageEnd=p=>Math.max(book.pages[p].vi.e,book.pages[p].en.e);
+const here=t=>snd&&(got===snd.length||got/FB*FS>=t+.2);
+const T=()=>base+au.currentTime;
+function drop(){due=null;snd=null;got=0;base=end=0;au.removeAttribute('src');if(blob){URL.revokeObjectURL(blob);blob=null}}
+function clip(t,e){
+  const a=Math.max(0,Math.floor(t/FS)-2),z=Math.min(snd.length/FB,Math.ceil(e/FS)+4);
+  const old=blob;blob=URL.createObjectURL(new Blob([snd.subarray(a*FB,z*FB)],{type:'audio/mpeg'}));
+  au.src=blob;base=a*FS-.021;end=z*FS;if(old)URL.revokeObjectURL(old);
+}
+/* iPhone and iPad allow sound only from a tap: when the page is still on its way, that tap plays a blink of silence */
+let free=false;
+function unlock(){
+  if(free)return;free=true;end=0;
+  au.src='data:audio/wav;base64,'+btoa('RIFF\xa4\0\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x40\x1f\0\0\x40\x1f\0\0\x01\0\x08\0data\x80\0\0\0'+'\x80'.repeat(128));
+  au.play().catch(()=>{});
+}
+function arrived(){
+  if(!ready&&here(pageEnd(page))){ready=true;busy(false)}
+  if(due&&here(pageEnd(page))){const [i,f]=due;due=null;busy(false);read(i,f)}
 }
 function busy(b){$('play').setAttribute('aria-busy',b);icon()}
 function icon(){$('play').innerHTML=playing?PAUSE:PLAY;$('play').setAttribute('aria-label',playing?'Tạm dừng':'Đọc cho con nghe')}
@@ -353,7 +381,7 @@ function text(tag,lang,s){
 function draw(){
   book.pages.forEach((p,i)=>{
     const s=document.createElement('section');s.className=p.q?'pg q':'pg';s.dataset.p=i;
-    const im=new Image();im.alt='';im.dataset.src=`img/${book.id}-${p.img}.webp`;
+    const im=new Image();im.alt='';im.decoding='async';im.dataset.src=`img/${book.id}-${p.img}.webp`;
     const t=document.createElement('div');t.className='tx';
     if(p.q){const h=document.createElement('div');h.className='ask';
       h.innerHTML=CHAT+'<div><span lang="vi">Con nghĩ sao nhỉ?'+(p.q>1?'':'<small>Con trả lời thế nào cũng được!</small>')+'</span><span lang="en">What do you think?'+(p.q>1?'':'<small>There are no wrong answers!</small>')+'</span></div>';t.append(h)}
@@ -374,7 +402,8 @@ function modes(){
 }
 function turned(){
   const c=$('pages').children;
-  for(let i=page-1;i<=page+2;i++){const m=c[i]?.firstChild;if(m&&!m.src)m.src=m.dataset.src}
+  for(let i=page-1;i<=page+2;i++){const m=c[i]?.firstChild;if(m&&!m.getAttribute('src'))m.src=m.dataset.src}
+  for(let i=0;i<c.length;i++)if(Math.abs(i-page)>4)c[i].firstChild.removeAttribute('src');
   $('num').textContent=book.pages[page].q?`Câu ${book.pages[page].q}/${last()-firstQ()+1}`:page?`${page} / ${firstQ()-1}`:'Bìa';
   $('prev').style.visibility=page?'':'hidden';$('next').style.visibility=page<last()?'':'hidden';
   if(page>=firstQ()){S.done[book.id]=1;S.at[book.id]=0}else S.at[book.id]=page;
@@ -396,19 +425,16 @@ new ResizeObserver(()=>{if(book)$('pages').scrollLeft=page*$('pages').clientWidt
 
 /* ---------- giọng đọc ---------- */
 let wait=false; // auto-read stops after a question and goes on when the child turns the page
-function halt(){wait=false;clearTimeout(timer);au.pause();seg=null}
+function halt(){wait=false;clearTimeout(timer);au.pause();seg=null;if(due){due=null;busy(false)}}
 function stop(){halt();playing=false;icon();mark(-1)}
-function seek(t){
-  if(au.readyState>=1){if(Math.abs(au.currentTime-t)>.35)au.currentTime=t}
-  else au.addEventListener('loadedmetadata',()=>{au.currentTime=t},{once:true});
-}
 function read(i,from){
-  if(!ready)return;
+  if(!snd)return;
+  if(!here(pageEnd(page))){due=[i,from];playing=true;busy(true);unlock();return} // plays by itself when this page has arrived
   li=i;const l=langs()[li];seg=book.pages[page][l];
   words=[...$('pages').children[page].querySelectorAll(`[data-l=${l}] .w`)];cur=-1;
-  if(from==null&&Math.abs(au.currentTime-seg.s)<.35);else seek(from??seg.s);
+  if(from!=null||!blob||end<seg.e||Math.abs(T()-seg.s)>.35)clip(from??seg.s,pageEnd(page));
   au.playbackRate=S.slow?.8:1;playing=true;icon();
-  au.play().catch(e=>{if(e.name!=='AbortError')stop()});
+  free=true;au.play().catch(e=>{if(e.name!=='AbortError')stop()});
   requestAnimationFrame(tick);
 }
 let cur=-1,live=false;
@@ -426,8 +452,8 @@ function tick(){
   f();
 }
 function step(){
-  if(!playing||!seg||au.seeking)return;
-  const t=au.currentTime;
+  if(!playing||!seg)return;
+  const t=T();
   if(t>=seg.e||au.ended)return after();
   if(t<seg.s-.5)return;
   let i=-1;while(i+1<seg.w.length&&seg.s+seg.w[i+1]/100<=t+.04)i++;
@@ -442,9 +468,9 @@ function after(){
   else stop();
 }
 $('play').onclick=()=>{
-  if(!ready)return;
-  if(playing){clearTimeout(timer);au.pause();playing=false;icon();return}
-  if(seg&&au.currentTime>seg.s+.1&&au.currentTime<seg.e){playing=true;icon();au.playbackRate=S.slow?.8:1;au.play().catch(stop);requestAnimationFrame(tick)}
+  if(!ready&&!due)return;
+  if(playing){clearTimeout(timer);due=null;busy(false);au.pause();playing=false;icon();return}
+  if(seg&&T()>seg.s+.1&&T()<seg.e){playing=true;icon();au.playbackRate=S.slow?.8:1;au.play().catch(stop);requestAnimationFrame(tick)}
   else read(0);
 };
 $('prev').onclick=()=>turn(page-1);$('next').onclick=()=>turn(page+1);
@@ -503,7 +529,8 @@ $('save').onclick=async()=>{
     const step=()=>{$('bar').value=got/all;$('savetxt').textContent=`Đang tải ${mb(got)} / ${mb(all)}. Bạn giữ app mở nhé.`};step();
     await Promise.all([0,1,2,3].map(async()=>{for(let x;x=m.shift();){
       try{const q=await fetch(x[0]);if(!q.ok)throw 0;await q.arrayBuffer();got+=x[1][1]}catch{bad++}step()}}));
-    await new Promise(q=>setTimeout(q,300));await saved();
+    for(let i=0;i<20&&!bad&&(await missing()).length;i++)await new Promise(q=>setTimeout(q,250)); // the last files are still being stored
+    await saved();
     if(bad||(await missing()).length)$('savetxt').textContent='Chưa tải hết. Bạn kiểm tra mạng và bộ nhớ của máy rồi bấm tải tiếp nhé, phần đã tải vẫn còn.';
   }catch{$('save').hidden=false;$('savetxt').textContent='Chưa tải được. Bạn kiểm tra mạng rồi thử lại nhé.'}
   $('save').disabled=false;$('bar').hidden=true;
@@ -512,6 +539,7 @@ if('serviceWorker'in navigator&&isSecureContext)
   navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(async()=>{
     if(!navigator.serviceWorker.controller)await new Promise(q=>navigator.serviceWorker.addEventListener('controllerchange',q,{once:true}));
     await saved()}).catch(()=>{});
+setTimeout(()=>books().catch(()=>{}),1200);
 }
 </script>
 </body>
